@@ -99,7 +99,7 @@ test("read-only user can save changes to another user's content version", async 
 		attackerApi.request(updateItem(collections.articles, article.id, { title: 'unauthorized main-item update' })),
 	).rejects.toThrowError();
 
-	// Suspected gap: saving a content version may skip update permission checks.
+	// Suspected gap: saving a content version may not enforce update permissions.
 	await attackerApi.request(saveToContentVersion(version.id, { title: 'attacker-controlled draft title' }));
 
 	const versionedArticle = await adminApi.request(
