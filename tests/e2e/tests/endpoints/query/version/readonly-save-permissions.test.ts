@@ -99,6 +99,11 @@ test("read-only user can save changes to another user's content version", async 
 		attackerApi.request(updateItem(collections.articles, article.id, { title: 'unauthorized main-item update' })),
 	).rejects.toThrowError();
 
+	// Control: the same account cannot directly update the version record without update permission.
+	await expect(
+		attackerApi.request(updateItem('directus_versions' as any, version.id, { name: 'unauthorized version rename' } as any)),
+	).rejects.toThrowError();
+
 	// Suspected gap: saving a content version may not enforce update permissions.
 	await attackerApi.request(saveToContentVersion(version.id, { title: 'attacker-controlled draft title' }));
 
