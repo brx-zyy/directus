@@ -37,7 +37,7 @@ const snapshot = schema.snapshot();
 const adminApi = createDirectus<Schema>(`http://localhost:${port}`).with(rest()).with(staticToken('admin'));
 const { collections } = await useSnapshot<Schema>(adminApi, snapshot);
 
-test('read-only user cannot save changes to another user\'s content version', async () => {
+test('read-only user can save changes to another user\'s content version', async () => {
 	const suffix = randomUUID();
 	const attackerToken = randomUUID();
 
@@ -94,7 +94,7 @@ test('read-only user cannot save changes to another user\'s content version', as
 		attackerApi.request(updateItem(collections.articles, article.id, { title: 'unauthorized main-item update' })),
 	).rejects.toThrowError();
 
-	// The suspected gap: saving a content version may not enforce update permissions.
+	// The test succeeds only if the version-save endpoint accepts the unauthorized write.
 	await attackerApi.request(saveToContentVersion(version.id, { title: 'attacker-controlled draft title' }));
 
 	const versionedArticle = await adminApi.request(
@@ -109,6 +109,5 @@ test('read-only user cannot save changes to another user\'s content version', as
 		title: 'attacker-controlled draft title',
 	});
 
-	// Keep references used by the test explicit; the E2E database is reset with its test snapshot.
 	expect(policy.id).toBeDefined();
 });
