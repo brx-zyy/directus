@@ -103,7 +103,7 @@ test("read-only user can save changes to another user's content version", async 
 		),
 	).rejects.toThrowError();
 
-	// The suspected gap: saving a content version may not enforce update permissions.
+	// Suspected gap: saving a content version may not enforce update permissions.
 	await attackerApi.request(saveToContentVersion(version.id, { title: 'attacker-controlled draft title' }));
 
 	const versionedArticle = await adminApi.request(
