@@ -38,7 +38,7 @@ const snapshot = schema.snapshot();
 const adminApi = createDirectus<Schema>(`http://localhost:${port}`).with(rest()).with(staticToken('admin'));
 const { collections } = await useSnapshot<Schema>(adminApi, snapshot);
 
-test('read-only user can save changes to another user\'s content version', async () => {
+test("read-only user can save changes to another user's content version", async () => {
 	const suffix = randomUUID();
 	const attackerToken = randomUUID();
 
