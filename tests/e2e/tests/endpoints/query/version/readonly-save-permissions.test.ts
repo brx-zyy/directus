@@ -97,12 +97,24 @@ test("read-only user can save changes to another user's content version", async 
 	// Control: the same account cannot update the source article through the normal item endpoint.
 	await expect(
 		attackerApi.request(updateItem(collections.articles, article.id, { title: 'unauthorized main-item update' })),
-	).rejects.toThrowError();
+	).rejects.toMatchObject({
+		errors: [
+			expect.objectContaining({
+				extensions: expect.objectContaining({ code: 'FORBIDDEN' }),
+			}),
+		],
+	});
 
 	// Control: the same account cannot directly update the version record without update permission.
 	await expect(
 		attackerApi.request(updateItem('directus_versions' as any, version.id, { name: 'unauthorized version rename' } as any)),
-	).rejects.toThrowError();
+	).rejects.toMatchObject({
+		errors: [
+			expect.objectContaining({
+				extensions: expect.objectContaining({ code: 'FORBIDDEN' }),
+			}),
+		],
+	});
 
 	// Suspected gap: saving a content version may not enforce update permissions.
 	await attackerApi.request(saveToContentVersion(version.id, { title: 'attacker-controlled draft title' }));
