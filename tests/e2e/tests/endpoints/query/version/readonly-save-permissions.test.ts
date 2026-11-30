@@ -103,7 +103,9 @@ test("read-only user can save changes to another user's content version", async 
 
 	// Control: the same account cannot directly update the version record without update permission.
 	await expect(
-		attackerApi.request(updateItem('directus_versions' as any, version.id, { name: 'unauthorized version rename' } as any)),
+		attackerApi.request(
+			updateItem('directus_versions' as any, version.id, { name: 'unauthorized version rename' } as any),
+		),
 	).rejects.toMatchObject({
 			errors: [expect.objectContaining({ extensions: expect.objectContaining({ code: 'FORBIDDEN' }) })],
 		});
