@@ -38,7 +38,7 @@ const snapshot = schema.snapshot();
 const adminApi = createDirectus<Schema>(`http://localhost:${port}`).with(rest()).with(staticToken('admin'));
 const { collections } = await useSnapshot<Schema>(adminApi, snapshot);
 
-test('read-only user can save changes to another user\'s content version', async () => {
+test("read-only user can save changes to another user's content version", async () => {
 	const suffix = randomUUID();
 	const attackerToken = randomUUID();
 
@@ -92,15 +92,11 @@ test('read-only user can save changes to another user\'s content version', async
 		}),
 	);
 
-	const attackerApi = createDirectus<Schema>(`http://localhost:${port}`)
-		.with(rest())
-		.with(staticToken(attackerToken));
+	const attackerApi = createDirectus<Schema>(`http://localhost:${port}`).with(rest()).with(staticToken(attackerToken));
 
 	// Control: the same account cannot update the source article through the normal item endpoint.
 	await expect(
-		attackerApi.request(
-			updateItem(collections.articles, article.id, { title: 'unauthorized main-item update' }),
-		),
+		attackerApi.request(updateItem(collections.articles, article.id, { title: 'unauthorized main-item update' })),
 	).rejects.toThrowError();
 
 	// Suspected gap: saving a content version may skip update permission checks.
