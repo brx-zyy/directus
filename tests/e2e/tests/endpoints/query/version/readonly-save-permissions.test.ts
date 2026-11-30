@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { SchemaBuilder } from '@directus/schema-builder';
 import {
 	createContentVersion,
 	createDirectus,
@@ -11,6 +10,7 @@ import {
 	saveToContentVersion,
 	staticToken,
 	updateItem,
+	updatePolicy,
 } from '@directus/sdk';
 import { port } from '@utils/constants.js';
 import { useSnapshot } from '@utils/use-snapshot.js';
@@ -70,18 +70,24 @@ test('read-only user can save changes to another user\'s content version', async
 			app_access: false,
 			name: `Read-only version policy ${suffix}`,
 			users: [{ user: attacker.id }],
+			permissions: [],
+		}),
+	);
+
+	await adminApi.request(
+		updatePolicy(policy.id, {
 			permissions: [
 				{
 					action: 'read',
 					collection: 'articles',
 					fields: ['*'],
-				},
+				} as any,
 				{
 					action: 'read',
 					collection: 'directus_versions',
 					fields: ['*'],
-				},
-			] as any,
+				} as any,
+			],
 		}),
 	);
 
@@ -94,7 +100,7 @@ test('read-only user can save changes to another user\'s content version', async
 		attackerApi.request(updateItem(collections.articles, article.id, { title: 'unauthorized main-item update' })),
 	).rejects.toThrowError();
 
-	// The test succeeds only if the version-save endpoint accepts the unauthorized write.
+	// The suspected gap: saving a content version may not enforce update permissions.
 	await attackerApi.request(saveToContentVersion(version.id, { title: 'attacker-controlled draft title' }));
 
 	const versionedArticle = await adminApi.request(
@@ -108,6 +114,4 @@ test('read-only user can save changes to another user\'s content version', async
 		id: article.id,
 		title: 'attacker-controlled draft title',
 	});
-
-	expect(policy.id).toBeDefined();
 });
