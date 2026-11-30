@@ -80,7 +80,7 @@ test('read-only user can save changes to another user\'s content version', async
 			permissions: [
 				{
 					action: 'read',
-					collection: 'articles',
+					collection: collections.articles,
 					fields: ['*'],
 				} as any,
 				{
