@@ -59,7 +59,7 @@ test('read-only user can save changes to another user\'s content version', async
 		createUser({
 			first_name: 'Read-only',
 			last_name: 'Version Attacker',
-			email: `${suffix}@version-permissions.test`,
+			email: `version-${suffix}@example.com`,
 			password: 'password',
 			token: attackerToken,
 		}),
@@ -98,7 +98,9 @@ test('read-only user can save changes to another user\'s content version', async
 
 	// Control: the same account cannot update the source article through the normal item endpoint.
 	await expect(
-		attackerApi.request(updateItem(collections.articles, article.id, { title: 'unauthorized main-item update' })),
+		attackerApi.request(
+			updateItem(collections.articles, article.id, { title: 'unauthorized main-item update' }),
+		),
 	).rejects.toThrowError();
 
 	// The suspected gap: saving a content version may not enforce update permissions.
