@@ -1,3 +1,7 @@
+shell: /usr/bin/bash -e {0}
+env:
+  PNPM_HOME: /home/runner/setup-pnpm/node_modules/.bin
+##[endgroup]
 import { randomUUID } from 'node:crypto';
 import { SchemaBuilder } from '@directus/schema-builder';
 import {
@@ -165,7 +169,7 @@ test('read-only user can alter another user’s version and an editor can publis
 	const directVersionUpdate = await fetch(`http://localhost:${port}/items/directus_versions/${version.id}`, {
 		method: 'PATCH',
 		headers: {
-			Authorization: `Bearer ${attackerToken}`,
+			Authorization: `Bearer ${attackerToken}`
 			'Content-Type': 'application/json',
 		},
 		body: JSON.stringify({ name: 'unauthorized version rename' }),
@@ -303,9 +307,7 @@ test('read-only user can poison a restricted editor’s version and block promot
 	});
 
 	// The editor's field-level update policy now prevents publishing the entire version.
-	await expect(
-		editorApi.request(promoteContentVersion(version.id, poisonedVersion.mainHash)),
-	).rejects.toMatchObject({
+	await expect(editorApi.request(promoteContentVersion(version.id, poisonedVersion.mainHash))).rejects.toMatchObject({
 		errors: [expect.objectContaining({ extensions: expect.objectContaining({ code: 'FORBIDDEN' }) })],
 	});
 
@@ -318,9 +320,8 @@ test('read-only user can poison a restricted editor’s version and block promot
 		internal_note: 'attacker-injected protected note',
 	});
 
-	await expect(
-		editorApi.request(promoteContentVersion(version.id, stillPoisoned.mainHash)),
-	).rejects.toMatchObject({
+	await expect(editorApi.request(promoteContentVersion(version.id, stillPoisoned.mainHash))).rejects.toMatchObject({
 		errors: [expect.objectContaining({ extensions: expect.objectContaining({ code: 'FORBIDDEN' }) })],
 	});
 });
+
