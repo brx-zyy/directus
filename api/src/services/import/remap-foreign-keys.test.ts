@@ -71,7 +71,9 @@ describe('remapValue', () => {
 	});
 
 	test('looks up keys by their string form', () => {
-		const uuidMaps = idMaps({ people: { 'e59-abc': 'new-pk' } });
+		const uuidMaps = idMaps({
+			people: { 'e59-abc': 'new-pk' },
+		});
 
 		expect(remapValue('e59-abc', 'people', uuidMaps)).toBe('new-pk');
 	});
