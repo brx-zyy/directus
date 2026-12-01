@@ -7,8 +7,8 @@ import {
 	createItem,
 	createPolicy,
 	createUser,
-	readItem,
 	promoteContentVersion,
+	readItem,
 	rest,
 	saveToContentVersion,
 	staticToken,
@@ -40,7 +40,7 @@ const snapshot = schema.snapshot();
 const adminApi = createDirectus<Schema>(`http://localhost:${port}`).with(rest()).with(staticToken('admin'));
 const { collections } = await useSnapshot<Schema>(adminApi, snapshot);
 
-test("read-only user can save changes to another user's content version", async () => {
+test("read-only user can alter a content version that an editor can promote", async () => {
 	const suffix = randomUUID();
 	const attackerToken = randomUUID();
 
