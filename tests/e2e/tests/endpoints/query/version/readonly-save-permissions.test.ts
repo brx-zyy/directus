@@ -1,7 +1,3 @@
-shell: /usr/bin/bash -e {0}
-env:
-  PNPM_HOME: /home/runner/setup-pnpm/node_modules/.bin
-##[endgroup]
 import { randomUUID } from 'node:crypto';
 import { SchemaBuilder } from '@directus/schema-builder';
 import {
