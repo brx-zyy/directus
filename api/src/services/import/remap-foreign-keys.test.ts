@@ -61,8 +61,19 @@ describe('remapValue', () => {
 		expect(remapValue([1, 2, 9], 'authors', maps)).toEqual([100, 200, 9]);
 	});
 
+
+	test('remaps UUID foreign keys when the casing differs from the imported primary key', () => {
+		const originalId = 'A1B2C3D4-E5F6-47A8-9012-123456789ABC';
+		const foreignKey = originalId.toLowerCase();
+		const maps = idMaps({ people: { [originalId]: 'new-pk' } });
+
+		expect(remapValue(foreignKey, 'people', maps)).toBe('new-pk');
+	});
+
 	test('looks up keys by their string form', () => {
-		const uuidMaps = idMaps({ people: { 'e59-abc': 'new-pk' } });
+		const uuidMaps = idMaps({
+			people: { 'e59-abc': 'new-pk' },
+		});
 
 		expect(remapValue('e59-abc', 'people', uuidMaps)).toBe('new-pk');
 	});

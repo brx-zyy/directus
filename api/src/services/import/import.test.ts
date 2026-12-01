@@ -1175,6 +1175,38 @@ describe('ImportService.importBatch', () => {
 		expect(authorsResult.existing).toEqual([]);
 	});
 
+	test('add mode remaps UUID foreign keys when source ID casing differs', async () => {
+		const sourceId = 'A1B2C3D4-E5F6-47A8-9012-123456789ABC';
+		const childReference = sourceId.toLowerCase();
+
+		const schema = new SchemaBuilder()
+			.collection('authors', (c) => {
+				c.field('id').uuid().primary();
+				c.field('name').string();
+			})
+			.collection('articles', (c) => {
+				c.field('id').uuid().primary();
+				c.field('author').m2o('authors');
+			})
+			.build();
+
+		const { calls } = await run(
+			schema,
+			[
+				{ collection: 'authors', items: [{ id: sourceId, name: 'Imported author' }] },
+				{ collection: 'articles', items: [{ id: 'B1B2C3D4-E5F6-47A8-9012-123456789ABC', author: childReference }] },
+			],
+			{ mode: 'add' },
+			{ authors: new Set([sourceId]) },
+		);
+
+		const importedAuthor = calls.find((call) => call.collection === 'authors' && call.method === 'createOne')!;
+		const importedArticle = calls.find((call) => call.collection === 'articles' && call.method === 'createOne')!;
+
+		expect(importedAuthor.payload.id).not.toBe(sourceId);
+		expect(importedArticle.payload.author).toBe(importedAuthor.payload.id);
+	});
+
 	test('add mode throws on a conflicting non-UUID string primary key', async () => {
 		const schema = new SchemaBuilder()
 			.collection('tags', (c) => {
