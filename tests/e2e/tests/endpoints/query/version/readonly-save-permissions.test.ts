@@ -40,7 +40,7 @@ const snapshot = schema.snapshot();
 const adminApi = createDirectus<Schema>(`http://localhost:${port}`).with(rest()).with(staticToken('admin'));
 const { collections } = await useSnapshot<Schema>(adminApi, snapshot);
 
-test("read-only user can alter a content version that an editor can promote", async () => {
+test('read-only user can alter a content version that an editor can promote', async () => {
 	const suffix = randomUUID();
 	const attackerToken = randomUUID();
 
@@ -150,6 +150,7 @@ test("read-only user can alter a content version that an editor can promote", as
 	});
 
 	const editorToken = randomUUID();
+
 	const editor = await adminApi.request(
 		createUser({
 			first_name: 'Authorized',
