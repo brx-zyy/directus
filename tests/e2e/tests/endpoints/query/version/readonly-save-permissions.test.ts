@@ -320,4 +320,3 @@ test('read-only user can poison a restricted editor’s version and block promot
 		errors: [expect.objectContaining({ extensions: expect.objectContaining({ code: 'FORBIDDEN' }) })],
 	});
 });
-
