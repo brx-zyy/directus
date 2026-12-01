@@ -6,6 +6,8 @@ import {
 	createItem,
 	createPolicy,
 	createUser,
+	compareContentVersion,
+	promoteContentVersion,
 	readItem,
 	rest,
 	saveToContentVersion,
@@ -38,13 +40,70 @@ const snapshot = schema.snapshot();
 const adminApi = createDirectus<Schema>(`http://localhost:${port}`).with(rest()).with(staticToken('admin'));
 const { collections } = await useSnapshot<Schema>(adminApi, snapshot);
 
-test('read-only user can alter a content version without update permission', async () => {
+test('read-only user can alter another user’s version and an editor can publish the modified delta', async () => {
 	const suffix = randomUUID();
 	const attackerToken = randomUUID();
 
+
 	const article = await adminApi.request(createItem(collections.articles, { title: 'original title' }));
 
-	const version = await adminApi.request(
+	const editorToken = randomUUID();
+
+	const editor = await adminApi.request(
+		createUser({
+			first_name: 'Authorized',
+			last_name: 'Editor',
+			email: `editor-${suffix}@example.com`,
+			password: 'password',
+			token: editorToken,
+		}),
+	);
+
+	const editorPolicy = await adminApi.request(
+		createPolicy({
+			admin_access: false,
+			app_access: false,
+			name: `Version editor policy ${suffix}`,
+			users: [{ user: editor.id }],
+			permissions: [],
+		}),
+	);
+
+	await adminApi.request(
+		updatePolicy(editorPolicy.id, {
+			permissions: [
+				{
+					action: 'read',
+					collection: collections.articles,
+					fields: ['*'],
+				} as any,
+				{
+					action: 'update',
+					collection: collections.articles,
+					fields: ['*'],
+				} as any,
+				{
+					action: 'create',
+					collection: 'directus_versions',
+					fields: ['*'],
+				} as any,
+				{
+					action: 'read',
+					collection: 'directus_versions',
+					fields: ['*'],
+				} as any,
+				{
+					action: 'update',
+					collection: 'directus_versions',
+					fields: ['*'],
+				} as any,
+			],
+		}),
+	);
+
+	const editorApi = createDirectus<Schema>(`http://localhost:${port}`).with(rest()).with(staticToken(editorToken));
+
+	const version = await editorApi.request(
 		createContentVersion({
 			collection: collections.articles,
 			item: String(article.id),
@@ -53,7 +112,7 @@ test('read-only user can alter a content version without update permission', asy
 		}),
 	);
 
-	await adminApi.request(saveToContentVersion(version.id, { title: 'admin draft title' }));
+	await editorApi.request(saveToContentVersion(version.id, { title: 'editor-reviewed draft title' }));
 
 	const attacker = await adminApi.request(
 		createUser({
@@ -124,6 +183,23 @@ test('read-only user can alter a content version without update permission', asy
 	);
 
 	expect(versionedArticle).toMatchObject({
+		id: article.id,
+		title: 'attacker-controlled draft title',
+	});
+
+	// The read-only attacker cannot publish directly because promotion checks collection update access.
+	await expect(attackerApi.request(promoteContentVersion(version.id, 'unused-hash'))).rejects.toMatchObject({
+		errors: [expect.objectContaining({ extensions: expect.objectContaining({ code: 'FORBIDDEN' }) })],
+	});
+
+	// An authorized editor can publish the poisoned delta. This models the downstream impact
+	// if the editor promotes the version without noticing the attacker's injected change.
+	const comparison = await editorApi.request(compareContentVersion(version.id));
+	await editorApi.request(promoteContentVersion(version.id, comparison.mainHash));
+
+	const publishedArticle = await adminApi.request(readItem(collections.articles, article.id));
+
+	expect(publishedArticle).toMatchObject({
 		id: article.id,
 		title: 'attacker-controlled draft title',
 	});
