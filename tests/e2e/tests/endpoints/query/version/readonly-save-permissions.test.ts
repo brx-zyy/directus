@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { SchemaBuilder } from '@directus/schema-builder';
 import {
+	compareContentVersion,
 	createContentVersion,
 	createDirectus,
 	createItem,
 	createPolicy,
 	createUser,
 	readItem,
+	promoteContentVersion,
 	rest,
 	saveToContentVersion,
 	staticToken,
@@ -124,6 +126,84 @@ test("read-only user can save changes to another user's content version", async 
 	);
 
 	expect(versionedArticle).toMatchObject({
+		id: article.id,
+		title: 'attacker-controlled draft title',
+	});
+
+	// The attacker can poison the saved version, but cannot promote it directly.
+	const attackerComparison = await attackerApi.request(compareContentVersion(version.id));
+
+	await expect(
+		attackerApi.request(promoteContentVersion(version.id, attackerComparison.mainHash)),
+	).rejects.toMatchObject({
+		errors: [expect.objectContaining({ extensions: expect.objectContaining({ code: 'FORBIDDEN' }) })],
+	});
+
+	// Control: the published item remains unchanged until an authorized editor promotes the version.
+	const articleBeforePromotion = await adminApi.request(
+		readItem(collections.articles, article.id, { fields: ['id', 'title'] }),
+	);
+
+	expect(articleBeforePromotion).toMatchObject({
+		id: article.id,
+		title: 'original title',
+	});
+
+	const editorToken = randomUUID();
+	const editor = await adminApi.request(
+		createUser({
+			first_name: 'Authorized',
+			last_name: 'Editor',
+			email: `editor-${suffix}@example.com`,
+			password: 'password',
+			token: editorToken,
+		}),
+	);
+
+	const editorPolicy = await adminApi.request(
+		createPolicy({
+			admin_access: false,
+			app_access: false,
+			name: `Authorized version editor policy ${suffix}`,
+			users: [{ user: editor.id }],
+			permissions: [],
+		}),
+	);
+
+	await adminApi.request(
+		updatePolicy(editorPolicy.id, {
+			permissions: [
+				{
+					action: 'read',
+					collection: collections.articles,
+					fields: ['*'],
+				} as any,
+				{
+					action: 'read',
+					collection: 'directus_versions',
+					fields: ['*'],
+				} as any,
+				{
+					action: 'update',
+					collection: collections.articles,
+					fields: ['title'],
+				} as any,
+			],
+		}),
+	);
+
+	const editorApi = createDirectus<Schema>(`http://localhost:${port}`)
+		.with(rest())
+		.with(staticToken(editorToken));
+
+	const editorComparison = await editorApi.request(compareContentVersion(version.id));
+	await editorApi.request(promoteContentVersion(version.id, editorComparison.mainHash));
+
+	const publishedArticle = await adminApi.request(
+		readItem(collections.articles, article.id, { fields: ['id', 'title'] }),
+	);
+
+	expect(publishedArticle).toMatchObject({
 		id: article.id,
 		title: 'attacker-controlled draft title',
 	});
