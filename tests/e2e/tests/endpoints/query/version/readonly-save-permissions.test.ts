@@ -110,6 +110,7 @@ test("read-only user can save changes to another user's content version", async 
 		},
 		body: JSON.stringify({ name: 'unauthorized version rename' }),
 	});
+
 	expect(directVersionUpdate.status).toBe(403);
 
 	// Suspected gap: saving a content version may not enforce update permissions.
