@@ -127,5 +127,4 @@ test('read-only user can alter a content version that an editor can promote', as
 		id: article.id,
 		title: 'attacker-controlled draft title',
 	});
-
 });
