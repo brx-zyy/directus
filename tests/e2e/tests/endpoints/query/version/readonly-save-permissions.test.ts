@@ -165,7 +165,7 @@ test('read-only user can alter another user’s version and an editor can publis
 	const directVersionUpdate = await fetch(`http://localhost:${port}/items/directus_versions/${version.id}`, {
 		method: 'PATCH',
 		headers: {
-			Authorization: `Bearer ${attackerToken}`
+			Authorization: `Bearer ${attackerToken}`,
 			'Content-Type': 'application/json',
 		},
 		body: JSON.stringify({ name: 'unauthorized version rename' }),
