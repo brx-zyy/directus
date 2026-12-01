@@ -5,8 +5,8 @@ import {
 	createDirectus,
 	createItem,
 	createPolicy,
-	createUser,
 	compareContentVersion,
+	createUser,
 	promoteContentVersion,
 	readItem,
 	rest,
@@ -43,7 +43,6 @@ const { collections } = await useSnapshot<Schema>(adminApi, snapshot);
 test('read-only user can alter another user’s version and an editor can publish the modified delta', async () => {
 	const suffix = randomUUID();
 	const attackerToken = randomUUID();
-
 
 	const article = await adminApi.request(createItem(collections.articles, { title: 'original title' }));
 
@@ -195,6 +194,7 @@ test('read-only user can alter another user’s version and an editor can publis
 	// An authorized editor can publish the poisoned delta. This models the downstream impact
 	// if the editor promotes the version without noticing the attacker's injected change.
 	const comparison = await editorApi.request(compareContentVersion(version.id));
+	expect(comparison.current).toMatchObject({ title: 'attacker-controlled draft title' });
 	await editorApi.request(promoteContentVersion(version.id, comparison.mainHash));
 
 	const publishedArticle = await adminApi.request(readItem(collections.articles, article.id));
