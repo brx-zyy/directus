@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { SchemaBuilder } from '@directus/schema-builder';
 import {
+	compareContentVersion,
 	createContentVersion,
 	createDirectus,
 	createItem,
 	createPolicy,
-	compareContentVersion,
 	createUser,
 	promoteContentVersion,
 	readItem,
@@ -297,6 +297,7 @@ test('read-only user can poison a restricted editor’s version and block promot
 	await attackerApi.request(saveToContentVersion(version.id, { internal_note: 'attacker-injected protected note' }));
 
 	const poisonedVersion = await editorApi.request(compareContentVersion(version.id));
+
 	expect(poisonedVersion.current).toMatchObject({
 		title: 'legitimate editor change',
 		internal_note: 'attacker-injected protected note',
@@ -313,6 +314,7 @@ test('read-only user can poison a restricted editor’s version and block promot
 	await editorApi.request(saveToContentVersion(version.id, { title: 'legitimate editor change revised' }));
 
 	const stillPoisoned = await editorApi.request(compareContentVersion(version.id));
+
 	expect(stillPoisoned.current).toMatchObject({
 		internal_note: 'attacker-injected protected note',
 	});
