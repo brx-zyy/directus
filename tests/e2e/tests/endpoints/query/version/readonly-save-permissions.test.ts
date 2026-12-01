@@ -207,7 +207,6 @@ test('read-only user can alter another user’s version and an editor can publis
 	});
 });
 
-
 test('read-only user can poison a restricted editor’s version and block promotion', async () => {
 	const suffix = randomUUID();
 	const editorToken = randomUUID();
