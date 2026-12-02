@@ -110,25 +110,33 @@ jobs:
           file "$RUNNER_TEMP/pamc-lab/client" "$RUNNER_TEMP/pamc-lab/agents/proofagent"
           ldd "$RUNNER_TEMP/pamc-lab/client"
 
-      - name: Run isolated UID 1000-style to EUID 0 test
+      - name: Run isolated unprivileged-to-EUID-0 test
         shell: bash
         run: |
           set -euxo pipefail
+          umask 022
           echo "PAMC_UBUNTU_ROOT_ONLY_CANARY" | sudo tee /root/pamc-lab-secret >/dev/null
           sudo chmod 600 /root/pamc-lab-secret
-          sudo chown root:root "$RUNNER_TEMP/pamc-lab/client"
-          sudo chmod 4755 "$RUNNER_TEMP/pamc-lab/client"
-          sudo chown -R nobody:nogroup "$RUNNER_TEMP/pamc-lab/agents"
-          sudo chmod 755 "$RUNNER_TEMP/pamc-lab/agents/proofagent"
-          rm -f /tmp/pamc-agent-proof.txt
 
-          # Launch as an unprivileged account. The only privileged executable
-          # is this purpose-built, disposable test client; the agent only
-          # reports IDs and reads a synthetic canary through inherited FD 100.
-          sudo -u nobody env PAMC_AGENT_PATH="$RUNNER_TEMP/pamc-lab/agents" "$RUNNER_TEMP/pamc-lab/client"
+          # Keep the setuid client on the root filesystem, outside runner-temp
+          # and /tmp, so nobody can traverse every parent directory.
+          sudo install -d -o root -g root -m 0755 /opt/pamc-lab
+          sudo install -d -o nobody -g nogroup -m 0755 /opt/pamc-lab/agents
+          sudo install -o root -g root -m 4755 \
+            "$RUNNER_TEMP/pamc-lab/client" /opt/pamc-lab/client
+          sudo install -o nobody -g nogroup -m 0755 \
+            "$RUNNER_TEMP/pamc-lab/agents/proofagent" /opt/pamc-lab/agents/proofagent
+
+          echo "--- execution path permissions ---"
+          namei -l /opt/pamc-lab/client
+          stat -c '%U:%G %a %n' /opt/pamc-lab/client /opt/pamc-lab/agents /opt/pamc-lab/agents/proofagent
+          findmnt -T /opt/pamc-lab/client -o TARGET,OPTIONS
+
+          rm -f /tmp/pamc-agent-proof.txt
+          sudo -u nobody env PAMC_AGENT_PATH=/opt/pamc-lab/agents /opt/pamc-lab/client
 
           echo "--- agent proof ---"
-          sudo cat /tmp/pamc-agent-proof.txt
+          cat /tmp/pamc-agent-proof.txt
           grep -q 'AGENT ruid=65534 euid=0' /tmp/pamc-agent-proof.txt
           grep -q 'FD100=PAMC_UBUNTU_ROOT_ONLY_CANARY' /tmp/pamc-agent-proof.txt
           echo "PASS: Ubuntu libpamc launched the selected agent with EUID 0 and inherited FD 100."
