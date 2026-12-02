@@ -21,16 +21,16 @@ jobs:
         include:
           - name: Ubuntu 22.04 with common privileged packages
             image: ubuntu:22.04
-            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkit cron at dbus binutils findutils file"
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkitd cron at dbus binutils findutils file"
           - name: Ubuntu 24.04 with common privileged packages
             image: ubuntu:24.04
-            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkit cron at dbus binutils findutils file"
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkitd cron at dbus binutils findutils file"
           - name: Debian 12 with common privileged packages
             image: debian:12
-            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkit cron at dbus binutils findutils file"
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkitd cron at dbus binutils findutils file"
           - name: Debian 13 with common privileged packages
             image: debian:13
-            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkit cron at dbus binutils findutils file"
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkitd cron at dbus binutils findutils file"
           - name: Fedora with common privileged packages
             image: fedora:latest
             install: "dnf -y install pam pam-devel sudo openssh-server shadow-utils util-linux systemd polkit cronie at binutils findutils file"
@@ -49,7 +49,7 @@ jobs:
 
     steps:
       - name: Install distro packages
-        shell: sh
+        shell: bash
         run: |
           set +e
           echo "INSTALL_COMMAND: ${{ matrix.install }}"
@@ -60,7 +60,7 @@ jobs:
           exit 0
 
       - name: Audit installed privileged consumers
-        shell: sh
+        shell: bash
         run: |
           set +e
           {
