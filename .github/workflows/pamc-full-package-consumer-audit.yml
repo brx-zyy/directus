@@ -80,8 +80,8 @@ jobs:
             echo "=== PRIVILEGED FILE INVENTORY ==="
             find / -xdev -type f -perm /6000 -print 2>/dev/null
             echo "=== ELF CONSUMER SCAN (DYNAMIC, SYMBOLS, STRINGS) ==="
-            find / -xdev -type f -print0 2>/dev/null |
-            while IFS= read -r -d '' f; do
+            find / -xdev -type f -print 2>/dev/null |
+            while IFS= read -r f; do
               readelf -h "$f" >/dev/null 2>&1 || continue
               dyn=$(readelf -d "$f" 2>/dev/null | grep -i 'libpamc' || true)
               und=$(nm -D --undefined-only "$f" 2>/dev/null | grep -E 'pamc_(start|load|converse|end|list_agents)|__pamc_exec_agent' || true)
