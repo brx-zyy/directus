@@ -1,0 +1,115 @@
+name: PAMC privileged-consumer discovery
+
+on:
+  push:
+    paths:
+      - ".github/workflows/pamc-consumer-discovery.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    name: Ubuntu ${{ matrix.ubuntu }} consumer inventory
+    runs-on: ubuntu-${{ matrix.ubuntu }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ["22.04", "24.04"]
+    steps:
+      - name: Inventory host and PAMC packages
+        shell: bash
+        run: |
+          set -u
+          mkdir -p evidence
+          {
+            echo "=== OS ==="
+            cat /etc/os-release
+            uname -a
+            echo
+            echo "=== libpamc packages ==="
+            dpkg-query -W -f='${Package} ${Version} ${Status}\n' 'libpamc*' 2>&1 || true
+            echo
+            echo "=== libpamc loader entries ==="
+            ldconfig -p 2>/dev/null | grep -i pamc || true
+            echo
+            echo "=== installed reverse dependencies ==="
+            apt-cache rdepends --installed libpamc0 2>&1 || true
+            echo
+            echo "=== installed package dependency declarations mentioning libpamc ==="
+            dpkg-query -W -f='${Package}: ${Depends}\n' 2>/dev/null | grep -i pamc || true
+          } | tee evidence/system-inventory.txt
+
+      - name: Scan privileged executables and ELF references
+        shell: bash
+        run: |
+          set -u
+          : > evidence/privileged-files.txt
+          : > evidence/pamc-elf-hits.txt
+          : > evidence/pamc-symbol-hits.txt
+          : > evidence/scan-errors.txt
+
+          # Enumerate root-owned setuid/setgid files. Do not execute scanned binaries.
+          find / -xdev -type f \( -perm -4000 -o -perm -2000 \) -printf '%u:%g %m %p\n' \
+            2>>evidence/scan-errors.txt | sort -u | tee evidence/privileged-files.txt
+
+          while IFS= read -r entry; do
+            file_path="${entry#* * * }"
+            [ -f "$file_path" ] || continue
+            file "$file_path" 2>/dev/null | grep -q ELF || continue
+
+            dynamic="$(readelf -d "$file_path" 2>/dev/null || true)"
+            if printf '%s\n' "$dynamic" | grep -qi 'libpamc'; then
+              {
+                echo "=== DYNAMIC DEPENDENCY HIT: $file_path ==="
+                printf '%s\n' "$dynamic" | grep -i pamc
+                dpkg-query -S "$file_path" 2>/dev/null || true
+              } >> evidence/pamc-elf-hits.txt
+            fi
+
+            symbols="$(readelf -Ws "$file_path" 2>/dev/null || true)"
+            if printf '%s\n' "$symbols" | grep -Eqi 'pamc_(start|load|converse|end)'; then
+              {
+                echo "=== PAMC SYMBOL HIT: $file_path ==="
+                printf '%s\n' "$symbols" | grep -Ei 'pamc_(start|load|converse|end)'
+                dpkg-query -S "$file_path" 2>/dev/null || true
+              } >> evidence/pamc-symbol-hits.txt
+            fi
+          done < evidence/privileged-files.txt
+
+          echo "=== SUMMARY ==="
+          printf 'privileged files: '; wc -l < evidence/privileged-files.txt
+          printf 'libpamc dependency hits: '; grep -c 'DYNAMIC DEPENDENCY HIT' evidence/pamc-elf-hits.txt || true
+          printf 'PAMC symbol hits: '; grep -c 'PAMC SYMBOL HIT' evidence/pamc-symbol-hits.txt || true
+          cat evidence/pamc-elf-hits.txt
+          cat evidence/pamc-symbol-hits.txt
+
+      - name: Scan broader installed executable trees for PAMC linkage
+        shell: bash
+        run: |
+          set -u
+          : > evidence/all-elf-pamc-hits.txt
+          for root in /bin /sbin /usr/bin /usr/sbin /usr/libexec /usr/lib; do
+            [ -d "$root" ] || continue
+            while IFS= read -r -d '' candidate; do
+              file "$candidate" 2>/dev/null | grep -q ELF || continue
+              dynamic="$(readelf -d "$candidate" 2>/dev/null || true)"
+              if printf '%s\n' "$dynamic" | grep -qi 'libpamc'; then
+                {
+                  echo "=== $candidate ==="
+                  printf '%s\n' "$dynamic" | grep -i pamc
+                  dpkg-query -S "$candidate" 2>/dev/null || true
+                } >> evidence/all-elf-pamc-hits.txt
+              fi
+            done < <(find "$root" -xdev -type f -print0 2>/dev/null)
+          done
+          cat evidence/all-elf-pamc-hits.txt
+
+      - name: Upload discovery evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pamc-consumer-discovery-ubuntu-${{ matrix.ubuntu }}
+          path: evidence/
+          if-no-files-found: warn
