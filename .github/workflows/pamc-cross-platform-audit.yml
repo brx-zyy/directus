@@ -1,0 +1,130 @@
+name: Linux-PAM libpamc cross-platform inventory
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/pamc-cross-platform-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  linux-distro-inventory:
+    name: "${{ matrix.name }}"
+    runs-on: ubuntu-24.04
+    container:
+      image: "${{ matrix.image }}"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 22.04
+            image: ubuntu:22.04
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev binutils findutils file"
+          - name: Ubuntu 24.04
+            image: ubuntu:24.04
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev binutils findutils file"
+          - name: Debian 12
+            image: debian:12-slim
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev binutils findutils file"
+          - name: Debian 13
+            image: debian:13-slim
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev binutils findutils file"
+          - name: Fedora
+            image: fedora:latest
+            install: "dnf -y install pam pam-devel binutils findutils file"
+          - name: Rocky Linux 9
+            image: rockylinux:9
+            install: "dnf -y install pam pam-devel binutils findutils file"
+          - name: Arch Linux
+            image: archlinux:latest
+            install: "pacman -Sy --noconfirm pam binutils findutils file"
+          - name: openSUSE Leap 15.6
+            image: opensuse/leap:15.6
+            install: "zypper --non-interactive refresh && zypper --non-interactive install --no-recommends pam pam-devel binutils findutils file"
+          - name: Alpine Linux 3.21
+            image: alpine:3.21
+            install: "apk add --no-cache linux-pam linux-pam-dev binutils findutils file"
+    steps:
+      - name: Install PAM packages and inspection tools
+        shell: sh
+        run: |
+          set +e
+          echo "OS_RELEASE_BEGIN"
+          cat /etc/os-release
+          echo "OS_RELEASE_END"
+          echo "INSTALL_COMMAND: ${{ matrix.install }}"
+          sh -c "${{ matrix.install }}"
+          rc=$?
+          echo "INSTALL_EXIT=$rc"
+          echo "$rc" > install.exit
+          exit 0
+
+      - name: Inventory libpamc and privileged consumers
+        shell: sh
+        run: |
+          set +e
+          {
+            echo "=== PLATFORM ==="
+            cat /etc/os-release
+            uname -a
+            echo "=== PAM PACKAGES ==="
+            if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W '*pam*' 2>&1; fi
+            if command -v rpm >/dev/null 2>&1; then rpm -qa '*pam*' 2>&1; fi
+            if command -v pacman >/dev/null 2>&1; then pacman -Q 2>&1 | grep -i pam; fi
+            if command -v apk >/dev/null 2>&1; then apk info | grep -i pam; fi
+            if command -v zypper >/dev/null 2>&1; then rpm -qa '*pam*' 2>&1; fi
+            echo "=== LIBPAMC FILES ==="
+            find /lib /lib64 /usr/lib /usr/lib64 -type f -name '*pamc*' -print 2>/dev/null
+            echo "=== LIBPAMC DYNAMIC SYMBOLS ==="
+            for f in $(find /lib /lib64 /usr/lib /usr/lib64 -type f -name '*pamc*.so*' 2>/dev/null); do
+              echo "--- $f"
+              nm -D "$f" 2>&1 | grep -E 'pamc_(start|load|converse|end|list_agents)|__pamc_exec_agent' || true
+            done
+            echo "=== PRIVILEGED EXECUTABLES ==="
+            find /bin /sbin /usr/bin /usr/sbin /usr/libexec -type f -perm /6000 -print 2>/dev/null
+            echo "=== INSTALLED ELF REFERENCES TO LIBPAMC OR PAMC API ==="
+            find /bin /sbin /usr/bin /usr/sbin /usr/lib /usr/lib64 /usr/libexec -type f -print 2>/dev/null |
+            while IFS= read -r f; do
+              readelf -h "$f" >/dev/null 2>&1 || continue
+              dynamic=$(readelf -d "$f" 2>/dev/null | grep -E 'libpamc' || true)
+              symbols=$(nm -D --undefined-only "$f" 2>/dev/null | grep -E 'pamc_(start|load|converse|end|list_agents)' || true)
+              if [ -n "$dynamic$symbols" ]; then
+                echo "MATCH: $f"
+                [ -z "$dynamic" ] || echo "$dynamic"
+                [ -z "$symbols" ] || echo "$symbols"
+                if [ -u "$f" ] || [ -g "$f" ]; then echo "PRIVILEGED_MODE_BITS=YES"; fi
+              fi
+            done
+            echo "=== END INVENTORY ==="
+          } 2>&1 | tee pamc-inventory.txt
+          exit 0
+
+      - name: Upload inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: pamc-inventory-${{ strategy.job-index }}
+          path: pamc-inventory.txt
+          if-no-files-found: warn
+
+  non-linux-check:
+    name: "${{ matrix.name }} (native)"
+    runs-on: "${{ matrix.runner }}"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            runner: macos-15
+          - name: Windows
+            runner: windows-2025
+    steps:
+      - name: Check for native Linux-PAM/libpamc
+        shell: pwsh
+        run: |
+          Write-Output "OS: $([System.Runtime.InteropServices.RuntimeInformation]::OSDescription)"
+          if ($IsWindows -or $IsMacOS) {
+            Write-Output "RESULT: Native Linux-PAM/libpamc is not part of this operating system's standard PAM stack."
+            Write-Output "NOTE: This does not assess Linux virtual machines, WSL, containers, or third-party ports."
+          }
