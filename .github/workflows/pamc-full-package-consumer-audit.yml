@@ -45,11 +45,11 @@ jobs:
             install: "zypper --non-interactive refresh && zypper --non-interactive install --no-recommends pam pam-devel sudo openssh-server shadow util-linux systemd polkit cron at binutils findutils file"
           - name: Alpine Linux 3.21 with common privileged packages
             image: alpine:3.21
-            install: "apk add --no-cache linux-pam linux-pam-dev sudo openssh shadow util-linux polkit dcron at binutils findutils file"
+            install: "apk add --no-cache bash linux-pam linux-pam-dev sudo openssh shadow util-linux polkit dcron at binutils findutils file"
 
     steps:
       - name: Install distro packages
-        shell: bash
+        shell: sh
         run: |
           set +e
           echo "INSTALL_COMMAND: ${{ matrix.install }}"
