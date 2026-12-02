@@ -116,4 +116,70 @@ jobs:
         with:
           name: pamc-consumer-discovery-ubuntu-${{ matrix.ubuntu }}
           path: evidence/
+          if-no-files-found: warn          # Save NUL-delimited paths so spaces in filenames cannot break parsing.
+          # Some transient filesystem errors are expected on hosted runners. Keep
+          # the partial inventory and record find's exit status instead of aborting.
+          find_status=0
+          find / -xdev -type f \( -perm -4000 -o -perm -2000 \) -print0 \
+            > evidence/privileged-paths.nul 2>>evidence/scan-errors.txt || find_status=$?
+          printf 'find exit status: %s\n' "$find_status" | tee evidence/find-status.txt
+
+          while IFS= read -r -d '' file_path; do
+            [ -f "$file_path" ] || continue
+            stat -c '%U:%G %a %n' "$file_path" >> evidence/privileged-files.txt 2>/dev/null || true
+            file "$file_path" 2>/dev/null | grep -q ELF || continue
+
+            dynamic="$(readelf -d "$file_path" 2>/dev/null || true)"
+            if printf '%s\n' "$dynamic" | grep -qi 'libpamc'; then
+              {
+                echo "=== DYNAMIC DEPENDENCY HIT: $file_path ==="
+                printf '%s\n' "$dynamic" | grep -i pamc
+                dpkg-query -S "$file_path" 2>/dev/null || true
+              } >> evidence/pamc-elf-hits.txt
+            fi
+
+            symbols="$(readelf -Ws "$file_path" 2>/dev/null || true)"
+            if printf '%s\n' "$symbols" | grep -Eqi 'pamc_(start|load|converse|end)'; then
+              {
+                echo "=== PAMC SYMBOL HIT: $file_path ==="
+                printf '%s\n' "$symbols" | grep -Ei 'pamc_(start|load|converse|end)'
+                dpkg-query -S "$file_path" 2>/dev/null || true
+              } >> evidence/pamc-symbol-hits.txt
+            fi
+          done < evidence/privileged-files.txt
+
+          echo "=== SUMMARY ==="
+          printf 'privileged files: '; wc -l < evidence/privileged-files.txt
+          printf 'libpamc dependency hits: '; grep -c 'DYNAMIC DEPENDENCY HIT' evidence/pamc-elf-hits.txt || true
+          printf 'PAMC symbol hits: '; grep -c 'PAMC SYMBOL HIT' evidence/pamc-symbol-hits.txt || true
+          cat evidence/pamc-elf-hits.txt
+          cat evidence/pamc-symbol-hits.txt
+
+      - name: Scan broader installed executable trees for PAMC linkage
+        shell: bash
+        run: |
+          set -u
+          : > evidence/all-elf-pamc-hits.txt
+          for root in /bin /sbin /usr/bin /usr/sbin /usr/libexec /usr/lib; do
+            [ -d "$root" ] || continue
+            while IFS= read -r -d '' candidate; do
+              file "$candidate" 2>/dev/null | grep -q ELF || continue
+              dynamic="$(readelf -d "$candidate" 2>/dev/null || true)"
+              if printf '%s\n' "$dynamic" | grep -qi 'libpamc'; then
+                {
+                  echo "=== $candidate ==="
+                  printf '%s\n' "$dynamic" | grep -i pamc
+                  dpkg-query -S "$candidate" 2>/dev/null || true
+                } >> evidence/all-elf-pamc-hits.txt
+              fi
+            done < <(find "$root" -xdev -type f -print0 2>/dev/null)
+          done
+          cat evidence/all-elf-pamc-hits.txt
+
+      - name: Upload discovery evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pamc-consumer-discovery-ubuntu-${{ matrix.ubuntu }}
+          path: evidence/
           if-no-files-found: warn
