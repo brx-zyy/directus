@@ -1,0 +1,137 @@
+name: Linux-PAM libpamc Ubuntu regression lab
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pamc-behavior:
+    name: libpamc on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-24.04
+          - ubuntu-22.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Identify runner and Ubuntu PAM packages
+        shell: bash
+        run: |
+          set -euxo pipefail
+          cat /etc/os-release
+          uname -a
+          dpkg --print-architecture
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential libpam0g libpam0g-dev
+          dpkg-query -W -f='${Package} ${Version} ${Architecture}\n' libpam0g libpam0g-dev
+          ldconfig -p | grep -E 'libpamc\.so' || true
+
+      - name: Build harmless privilege-boundary proof harness
+        shell: bash
+        run: |
+          set -euxo pipefail
+          mkdir -p "$RUNNER_TEMP/pamc-lab/agents"
+          cat > "$RUNNER_TEMP/pamc-lab/client.c" <<'EOF'
+          #include <security/pam_client.h>
+          #include <fcntl.h>
+          #include <stdio.h>
+          #include <unistd.h>
+          #include <errno.h>
+          #include <string.h>
+
+          int main(void) {
+              int fd;
+              pamc_handle_t handle;
+
+              printf("CLIENT ruid=%ld euid=%ld\n", (long)getuid(), (long)geteuid());
+              fflush(stdout);
+              fd = open("/root/pamc-lab-secret", O_RDONLY);
+              if (fd < 0) {
+                  fprintf(stderr, "open secret: %s\n", strerror(errno));
+                  return 10;
+              }
+              if (dup2(fd, 100) < 0) {
+                  fprintf(stderr, "dup2: %s\n", strerror(errno));
+                  close(fd);
+                  return 11;
+              }
+              close(fd);
+
+              handle = pamc_start();
+              if (handle == NULL) {
+                  fputs("pamc_start failed\n", stderr);
+                  return 12;
+              }
+              int rc = pamc_load(handle, "proofagent");
+              printf("PAMC_LOAD rc=%d\n", rc);
+              fflush(stdout);
+              pamc_end(&handle);
+              return rc == PAM_BPC_TRUE ? 0 : 13;
+          }
+          EOF
+
+          cat > "$RUNNER_TEMP/pamc-lab/agent.c" <<'EOF'
+          #include <stdio.h>
+          #include <unistd.h>
+          #include <errno.h>
+          #include <string.h>
+
+          int main(void) {
+              char secret[256] = {0};
+              FILE *in = fopen("/proc/self/fd/100", "r");
+              FILE *out = fopen("/tmp/pamc-agent-proof.txt", "w");
+              if (!out) return 20;
+
+              fprintf(out, "AGENT ruid=%ld euid=%ld\n", (long)getuid(), (long)geteuid());
+              if (in) {
+                  if (fgets(secret, sizeof(secret), in) == NULL) secret[0] = '\0';
+                  fclose(in);
+                  fprintf(out, "FD100=%s", secret);
+              } else {
+                  fprintf(out, "FD100_UNAVAILABLE: %s\n", strerror(errno));
+              }
+              fclose(out);
+              return 0;
+          }
+          EOF
+
+          gcc -Wall -Wextra -O0 "$RUNNER_TEMP/pamc-lab/client.c" -o "$RUNNER_TEMP/pamc-lab/client" -lpamc
+          gcc -Wall -Wextra -O0 "$RUNNER_TEMP/pamc-lab/agent.c" -o "$RUNNER_TEMP/pamc-lab/agents/proofagent"
+          file "$RUNNER_TEMP/pamc-lab/client" "$RUNNER_TEMP/pamc-lab/agents/proofagent"
+          ldd "$RUNNER_TEMP/pamc-lab/client"
+
+      - name: Run isolated unprivileged-to-effective-root test
+        shell: bash
+        run: |
+          set -euxo pipefail
+          echo "PAMC_UBUNTU_ROOT_ONLY_CANARY" | sudo tee /root/pamc-lab-secret >/dev/null
+          sudo chmod 600 /root/pamc-lab-secret
+          sudo chown root:root "$RUNNER_TEMP/pamc-lab/client"
+          sudo chmod 4755 "$RUNNER_TEMP/pamc-lab/client"
+          sudo chown -R nobody:nogroup "$RUNNER_TEMP/pamc-lab/agents"
+          sudo chmod 755 "$RUNNER_TEMP/pamc-lab/agents/proofagent"
+          rm -f /tmp/pamc-agent-proof.txt
+
+          sudo -u nobody env PAMC_AGENT_PATH="$RUNNER_TEMP/pamc-lab/agents" "$RUNNER_TEMP/pamc-lab/client"
+
+          echo "--- agent proof ---"
+          sudo cat /tmp/pamc-agent-proof.txt
+          grep -q 'AGENT ruid=65534 euid=0' /tmp/pamc-agent-proof.txt
+          grep -q 'FD100=PAMC_UBUNTU_ROOT_ONLY_CANARY' /tmp/pamc-agent-proof.txt
+          echo "PASS: selected agent ran with EUID 0 and read the inherited test descriptor."
+
+      - name: Preserve test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pamc-evidence-${{ matrix.os }}
+          path: |
+            /tmp/pamc-agent-proof.txt
+            ${{ runner.temp }}/pamc-lab
+          if-no-files-found: warn
+          retention-days: 7
