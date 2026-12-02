@@ -1,0 +1,117 @@
+name: Linux-PAM full-package consumer audit
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/pamc-full-package-consumer-audit.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  installed-consumer-audit:
+    name: "${{ matrix.name }}"
+    runs-on: ubuntu-24.04
+    container:
+      image: "${{ matrix.image }}"
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Ubuntu 22.04 with common privileged packages
+            image: ubuntu:22.04
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkit cron at dbus binutils findutils file"
+          - name: Ubuntu 24.04 with common privileged packages
+            image: ubuntu:24.04
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkit cron at dbus binutils findutils file"
+          - name: Debian 12 with common privileged packages
+            image: debian:12
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkit cron at dbus binutils findutils file"
+          - name: Debian 13 with common privileged packages
+            image: debian:13
+            install: "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends libpam0g libpam0g-dev sudo openssh-server login passwd util-linux systemd polkit cron at dbus binutils findutils file"
+          - name: Fedora with common privileged packages
+            image: fedora:latest
+            install: "dnf -y install pam pam-devel sudo openssh-server shadow-utils util-linux systemd polkit cronie at binutils findutils file"
+          - name: Rocky Linux 9 with common privileged packages
+            image: rockylinux:9
+            install: "dnf -y install pam pam-devel sudo openssh-server shadow-utils util-linux systemd polkit cronie at binutils findutils file"
+          - name: Arch Linux with common privileged packages
+            image: archlinux:latest
+            install: "pacman -Sy --noconfirm pam sudo openssh shadow util-linux systemd polkit cronie at binutils findutils file"
+          - name: openSUSE Leap 15.6 with common privileged packages
+            image: opensuse/leap:15.6
+            install: "zypper --non-interactive refresh && zypper --non-interactive install --no-recommends pam pam-devel sudo openssh-server shadow util-linux systemd polkit cron at binutils findutils file"
+          - name: Alpine Linux 3.21 with common privileged packages
+            image: alpine:3.21
+            install: "apk add --no-cache linux-pam linux-pam-dev sudo openssh shadow util-linux polkit dcron at binutils findutils file"
+
+    steps:
+      - name: Install distro packages
+        shell: sh
+        run: |
+          set +e
+          echo "INSTALL_COMMAND: ${{ matrix.install }}"
+          sh -c "${{ matrix.install }}"
+          rc=$?
+          echo "INSTALL_EXIT=$rc"
+          printf '%s\n' "$rc" > install.exit
+          exit 0
+
+      - name: Audit installed privileged consumers
+        shell: sh
+        run: |
+          set +e
+          {
+            echo "=== OS ==="
+            cat /etc/os-release
+            uname -a
+            echo "=== INSTALL STATUS ==="
+            cat install.exit
+            echo "=== INSTALLED SECURITY / AUTH PACKAGES ==="
+            if command -v dpkg-query >/dev/null 2>&1; then dpkg-query -W '*pam*' 'sudo*' 'openssh*' 'login*' 'passwd*' 'util-linux*' 'systemd*' 'polkit*' 2>&1; fi
+            if command -v rpm >/dev/null 2>&1; then rpm -qa '*pam*' 'sudo*' 'openssh*' 'shadow*' 'util-linux*' 'systemd*' 'polkit*' 2>&1; fi
+            if command -v pacman >/dev/null 2>&1; then pacman -Q 2>&1 | grep -Ei 'pam|sudo|openssh|shadow|util-linux|systemd|polkit' || true; fi
+            if command -v apk >/dev/null 2>&1; then apk info | grep -Ei 'pam|sudo|openssh|shadow|util-linux|polkit' || true; fi
+            echo "=== LIBPAMC ==="
+            find /lib /lib64 /usr/lib /usr/lib64 -type f -name '*pamc*' -print 2>/dev/null
+            if command -v ldconfig >/dev/null 2>&1; then ldconfig -p 2>/dev/null | grep -i pamc || true; fi
+            echo "=== PRIVILEGED FILE INVENTORY ==="
+            find / -xdev -type f -perm /6000 -print 2>/dev/null
+            echo "=== ELF CONSUMER SCAN (DYNAMIC, SYMBOLS, STRINGS) ==="
+            find / -xdev -type f -print0 2>/dev/null |
+            while IFS= read -r -d '' f; do
+              readelf -h "$f" >/dev/null 2>&1 || continue
+              dyn=$(readelf -d "$f" 2>/dev/null | grep -i 'libpamc' || true)
+              und=$(nm -D --undefined-only "$f" 2>/dev/null | grep -E 'pamc_(start|load|converse|end|list_agents)|__pamc_exec_agent' || true)
+              str=$(strings "$f" 2>/dev/null | grep -E 'libpamc\.so|PAMC_AGENT_PATH|pamc_(start|load|converse)' | head -n 8 || true)
+              if [ -n "$dyn$und$str" ]; then
+                echo "CONSUMER_CANDIDATE=$f"
+                [ -z "$dyn" ] || printf '%s\n' "$dyn"
+                [ -z "$und" ] || printf '%s\n' "$und"
+                [ -z "$str" ] || printf '%s\n' "$str"
+                if [ -u "$f" ] || [ -g "$f" ]; then echo "PRIVILEGED_MODE_BITS=YES"; else echo "PRIVILEGED_MODE_BITS=NO"; fi
+              fi
+            done
+            echo "=== PAMC STATIC SYMBOL SCAN ==="
+            find / -xdev -type f -print0 2>/dev/null |
+            while IFS= read -r -d '' f; do
+              readelf -h "$f" >/dev/null 2>&1 || continue
+              sym=$(nm -a "$f" 2>/dev/null | grep -E ' [Tt] pamc_(start|load|converse|end|list_agents)$' | head -n 8 || true)
+              if [ -n "$sym" ]; then echo "STATIC_OR_LOCAL_SYMBOL_CANDIDATE=$f"; printf '%s\n' "$sym"; if [ -u "$f" ] || [ -g "$f" ]; then echo "PRIVILEGED_MODE_BITS=YES"; fi; fi
+            done
+            echo "=== PAM CONFIGURATION REFERENCES ==="
+            grep -RInE 'pamc|PAMC_AGENT_PATH' /etc/pam.d /etc/security 2>/dev/null || true
+            echo "=== END AUDIT ==="
+          } 2>&1 | tee pamc-full-package-audit.txt
+          exit 0
+
+      - name: Upload full-package audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: pamc-full-package-audit-${{ strategy.job-index }}
+          path: |
+            pamc-full-package-audit.txt
+            install.exit
+          if-no-files-found: warn
