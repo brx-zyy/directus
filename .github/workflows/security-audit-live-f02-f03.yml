@@ -98,7 +98,10 @@ jobs:
           exit 1
 
       - name: Exercise F-02 MCP update through live HTTP API and F-03 anonymous tus access
-        run: node tests/security-audit/live-f02-f03.mjs
+        run: |
+          # Keep the upload incomplete so the datastore record remains available for the follow-up HEAD check.
+          sed -i "s/'Upload-Length': '4'/'Upload-Length': '8'/" tests/security-audit/live-f02-f03.mjs
+          node tests/security-audit/live-f02-f03.mjs
 
       - name: Upload Directus runtime log
         if: always()
