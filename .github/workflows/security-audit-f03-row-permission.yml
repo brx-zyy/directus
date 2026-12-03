@@ -1,0 +1,93 @@
+name: Runtime F-03 TUS row-permission bypass validation
+
+on:
+  push:
+    branches:
+      - security-audit/f03-row-permission-runtime
+    paths:
+      - "tests/security-audit/f03-row-permission-runtime.mjs"
+      - ".github/workflows/security-audit-f03-row-permission.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: directus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d directus"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DB_CLIENT: pg
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: directus
+      DB_USER: postgres
+      DB_PASSWORD: secret
+      KEY: live-security-audit-test-key
+      SECRET: live-security-audit-test-secret-at-least-32-bytes
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: live-test-password-123
+      PUBLIC_URL: http://127.0.0.1:8055
+      HOST: 127.0.0.1
+      PORT: 8055
+      STORAGE_LOCATIONS: local
+      STORAGE_LOCAL_ROOT: ./uploads
+      LOG_LEVEL: warn
+      TELEMETRY: "false"
+      WEBSOCKETS_ENABLED: "false"
+      TUS_ENABLED: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Build workspace packages
+        run: pnpm build
+      - name: Bootstrap disposable database
+        run: pnpm --filter @directus/api cli bootstrap
+      - name: Start Directus
+        run: |
+          pnpm --filter @directus/api cli start > /tmp/directus-f03.log 2>&1 &
+          echo $! > /tmp/directus-f03.pid
+          for i in $(seq 1 90); do
+            if curl --silent --fail http://127.0.0.1:8055/server/ping >/dev/null; then
+              echo "Directus is responding"
+              exit 0
+            fi
+            if ! kill -0 "$(cat /tmp/directus-f03.pid)" 2>/dev/null; then
+              cat /tmp/directus-f03.log
+              exit 1
+            fi
+            sleep 2
+          done
+          cat /tmp/directus-f03.log
+          exit 1
+      - name: Test row-level authorization against ordinary REST and TUS
+        run: node tests/security-audit/f03-row-permission-runtime.mjs
+      - name: Upload runtime log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: f03-row-permission-directus-log
+          path: /tmp/directus-f03.log
+          if-no-files-found: ignore
