@@ -53,6 +53,8 @@ jobs:
       LOG_LEVEL: warn
       TELEMETRY: "false"
       WEBSOCKETS_ENABLED: "false"
+      MCP_ENABLED: "true"
+      TUS_ENABLED: "true"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
