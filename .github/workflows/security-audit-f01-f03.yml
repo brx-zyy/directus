@@ -88,3 +88,5 @@ jobs:
             echo "- F-02: authenticated MCP call against disposable records, with before/after database state and a denied-approval control."
             echo "- F-03: anonymous tus HEAD/PATCH against a second test user's in-progress upload, plus an ownership-enforced control."
           } >> "$GITHUB_STEP_SUMMARY"
+
+# Updated to force a fresh push-triggered validation run.
