@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Directus F-01 browser runtime probe</title>
+</head>
+<body>
+  <div id="editor"></div>
+  <script type="module">
+    import EditorJS from '@editorjs/editorjs';
+    import { AttachesTool } from './src/interfaces/input-block-editor/plugins.ts';
+
+    window.__xssMarker = 0;
+    window.__attachesReady = false;
+
+    const editor = new EditorJS({
+      holder: 'editor',
+      tools: {
+        attaches: {
+          class: AttachesTool,
+          config: {
+            uploader: {
+              baseURL: 'http://127.0.0.1:8055/',
+            },
+          },
+        },
+      },
+      data: {
+        time: Date.now(),
+        blocks: [
+          {
+            type: 'attaches',
+            data: {
+              file: {
+                url: 'javascript:void(window.__xssMarker=1)//',
+                name: 'controlled-probe.txt',
+                size: 4,
+              },
+              title: 'controlled-probe.txt',
+            },
+          },
+        ],
+        version: '2.31.0',
+      },
+      onReady() {
+        window.__attachesReady = true;
+      },
+    });
+
+    window.__editor = editor;
+  </script>
+</body>
+</html>
