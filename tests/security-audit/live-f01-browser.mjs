@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { chromium } from '/tmp/directus-playwright/node_modules/playwright/index.mjs';
 
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
   const page = await browser.newPage();
   await page.goto('http://127.0.0.1:5173/security-audit-attaches.html');
