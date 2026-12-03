@@ -24,12 +24,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -44,8 +38,14 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run existing F-02 items-tool unit tests
-        run: pnpm --filter @directus/api test -- src/ai/tools/items/index.test.ts
+      - name: Build workspace packages
+        run: pnpm build
+
+      - name: Run focused F-02 items-tool unit tests
+        run: pnpm --filter @directus/api exec vitest run src/ai/tools/items/index.test.ts
+
+      - name: Run focused tus data-store unit tests
+        run: pnpm --filter @directus/api exec vitest run src/services/tus/data-store.test.ts
 
       - name: Verify F-01 source path
         run: |
