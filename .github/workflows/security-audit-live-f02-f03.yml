@@ -1,0 +1,107 @@
+name: Live security audit F-02 and F-03 validation
+
+on:
+  push:
+    branches:
+      - security-audit/f01-f03-validation
+    paths:
+      - ".github/workflows/security-audit-live-f02-f03.yml"
+      - "tests/security-audit/live-f02-f03.mjs"
+      - "api/src/ai/mcp/server.ts"
+      - "api/src/ai/tools/items/index.ts"
+      - "api/src/services/tus/data-store.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-runtime:
+    name: Disposable PostgreSQL + live Directus HTTP tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: secret
+          POSTGRES_DB: directus
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d directus"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DB_CLIENT: pg
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: directus
+      DB_USER: postgres
+      DB_PASSWORD: secret
+      KEY: live-security-audit-test-key
+      SECRET: live-security-audit-test-secret-at-least-32-bytes
+      ADMIN_EMAIL: admin@example.com
+      ADMIN_PASSWORD: live-test-password-123
+      PUBLIC_URL: http://127.0.0.1:8055
+      HOST: 127.0.0.1
+      PORT: 8055
+      STORAGE_LOCATIONS: local
+      STORAGE_LOCAL_ROOT: ./uploads
+      LOG_LEVEL: warn
+      TELEMETRY: "false"
+      WEBSOCKETS_ENABLED: "false"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.1
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspace packages
+        run: pnpm build
+
+      - name: Bootstrap disposable Directus database
+        run: pnpm --filter @directus/api cli bootstrap
+
+      - name: Start Directus API
+        run: |
+          pnpm --filter @directus/api cli start > /tmp/directus-live.log 2>&1 &
+          echo $! > /tmp/directus-live.pid
+          for i in $(seq 1 90); do
+            if curl --silent --fail http://127.0.0.1:8055/server/health >/dev/null; then
+              echo "Directus is responding"
+              exit 0
+            fi
+            if ! kill -0 "$(cat /tmp/directus-live.pid)" 2>/dev/null; then
+              cat /tmp/directus-live.log
+              exit 1
+            fi
+            sleep 2
+          done
+          cat /tmp/directus-live.log
+          exit 1
+
+      - name: Exercise F-02 MCP update through live HTTP API and F-03 anonymous tus access
+        run: node tests/security-audit/live-f02-f03.mjs
+
+      - name: Upload Directus runtime log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: directus-live-runtime-log
+          path: /tmp/directus-live.log
+          if-no-files-found: ignore
