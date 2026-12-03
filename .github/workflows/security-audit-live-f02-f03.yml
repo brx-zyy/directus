@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/security-audit-live-f02-f03.yml"
       - "tests/security-audit/live-f02-f03.mjs"
+      - "tests/security-audit/deep-f02-f03.mjs"
       - "api/src/ai/mcp/server.ts"
       - "api/src/ai/tools/items/index.ts"
       - "api/src/services/tus/data-store.ts"
@@ -102,6 +103,9 @@ jobs:
           # Keep the upload incomplete so the datastore record remains available for the follow-up HEAD check.
           sed -i "s/'Upload-Length': '4'/'Upload-Length': '8'/" tests/security-audit/live-f02-f03.mjs
           node tests/security-audit/live-f02-f03.mjs
+
+      - name: Exercise deep F-02 permission and F-03 TUS row-filter boundaries
+        run: node tests/security-audit/deep-f02-f03.mjs
 
       - name: Upload Directus runtime log
         if: always()
