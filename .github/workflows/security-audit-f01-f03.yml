@@ -1,0 +1,90 @@
+name: Security audit F-01 to F-03 validation
+
+on:
+  push:
+    branches:
+      - security-audit/f01-f03-validation
+    paths:
+      - "app/src/interfaces/input-block-editor/plugins.ts"
+      - "api/src/ai/mcp/server.ts"
+      - "api/src/ai/tools/items/index.ts"
+      - "api/src/services/tus/data-store.ts"
+      - ".github/workflows/security-audit-f01-f03.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-regression-probes:
+    name: Source-level regression probes (not runtime exploitation)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify F-01 source path
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+
+          const file = fs.readFileSync('app/src/interfaces/input-block-editor/plugins.ts', 'utf8');
+          assert.match(file, /showFileData\s*\(\)/, 'AttachesTool.showFileData must exist');
+          assert.match(file, /downloadButton\.href\s*=\s*`\$\{this\.data\.file\.url\}/,
+            'Expected persisted file URL to flow into downloadButton.href');
+          console.log('F-01 SOURCE-POSITIVE: persisted file URL is assigned to the attachment href.');
+          console.log('F-01 LIMIT: this does not execute a browser DOM or prove victim-side JavaScript execution.');
+          NODE
+
+      - name: Verify F-02 MCP approval and update fallback
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+
+          const server = fs.readFileSync('api/src/ai/mcp/server.ts', 'utf8');
+          const items = fs.readFileSync('api/src/ai/tools/items/index.ts', 'utf8');
+          assert.match(server, /isToolCallApproved\s*:\s*\(\)\s*=>\s*true/,
+            'Expected MCP approval callback to return true unconditionally');
+          assert.match(items, /itemsService\.updateByQuery\(sanitizedQuery,\s*args\.data\)/,
+            'Expected update path to call updateByQuery when keys/data-array branches are not selected');
+          assert.match(items, /else\s*\{\s*updatedKeys\s*=\s*await itemsService\.updateByQuery/,
+            'Expected fallback branch to be reachable when args.keys is absent');
+          console.log('F-02 SOURCE-POSITIVE: MCP approval callback is unconditional and update has a query fallback.');
+          console.log('F-02 LIMIT: no MCP request, permission boundary, or database mutation was exercised.');
+          NODE
+
+      - name: Verify F-03 anonymous tus ownership filter
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+
+          const file = fs.readFileSync('api/src/services/tus/data-store.ts', 'utf8');
+          assert.match(file, /\.\.\.\(this\.accountability\?\.user\s*\?\s*\{\s*uploaded_by:\s*\{\s*_eq:\s*this\.accountability\.user\s*\}\s*\}\s*:\s*\{\}\)\s*,?/,
+            'Expected uploaded_by filter to be omitted when accountability.user is falsy');
+          console.log('F-03 SOURCE-POSITIVE: anonymous accountability omits the uploaded_by ownership predicate.');
+          console.log('F-03 LIMIT: no anonymous HTTP request or cross-user tus resource access was exercised.');
+          NODE
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "## F-01 to F-03 validation"
+            echo ""
+            echo "This workflow performs source-level regression probes only."
+            echo "A passing result confirms the inspected code patterns are present; it does NOT establish live exploitability."
+            echo ""
+            echo "Required next-stage runtime evidence:"
+            echo "- F-01: browser test against a running Directus instance showing a harmless controlled DOM execution marker."
+            echo "- F-02: authenticated MCP call against disposable records, with before/after database state and a denied-approval control."
+            echo "- F-03: anonymous tus HEAD/PATCH against a second test user's in-progress upload, plus an ownership-enforced control."
+          } >> "$GITHUB_STEP_SUMMARY"
