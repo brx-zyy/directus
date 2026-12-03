@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { grantPublicFilePolicy } from './public-file-policy.mjs';
 
 const base = process.env.PUBLIC_URL ?? 'http://127.0.0.1:8055';
 const email = process.env.ADMIN_EMAIL ?? 'admin@example.com';
@@ -107,6 +108,9 @@ assert.ok(updated.every((item) => item.probe_value === 'after-mcp-no-filter'),
   `Expected both rows to be updated by the unfiltered MCP call; got ${JSON.stringify(updated)}`);
 console.log('F-02 LIVE-POSITIVE: a real MCP tools/call without keys/query changed both disposable PostgreSQL rows.');
 console.log(`F-02 EVIDENCE: before=${JSON.stringify(before)} after=${JSON.stringify(updated)}`);
+
+await grantPublicFilePolicy(request, auth);
+console.log('F-03 CONTROL: Public policy has file read/update permission only.');
 
 // Create a resumable upload authenticated as the admin user, then access the same
 // in-progress upload without Authorization. Only disposable test data is used.
