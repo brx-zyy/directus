@@ -28,7 +28,7 @@ export async function grantPublicFilePolicy(request, headers) {
     method: 'POST',
     headers,
     body: JSON.stringify([
-      { policy: id, collection: 'directus_files', action: 'read', permissions: { id: { _eq: '00000000-0000-0000-0000-000000000000' } }, validation: null, presets: null, fields: ['*'] },
+      { policy: id, collection: 'directus_files', action: 'read', permissions: {}, validation: null, presets: null, fields: ['*'] },
       { policy: id, collection: 'directus_files', action: 'update', permissions: {}, validation: null, presets: null, fields: ['*'] },
     ]),
   });
