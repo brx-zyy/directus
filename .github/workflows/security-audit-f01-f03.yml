@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   source-regression-probes:
-    name: Source-level regression probes (not runtime exploitation)
+    name: Focused unit test plus source probes (no live server)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -28,6 +28,24 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 12.4.1
+
+      - name: Set up supported Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run existing F-02 items-tool unit tests
+        run: pnpm --filter @directus/api test -- src/ai/tools/items/index.test.ts
 
       - name: Verify F-01 source path
         run: |
@@ -80,8 +98,8 @@ jobs:
           {
             echo "## F-01 to F-03 validation"
             echo ""
-            echo "This workflow performs source-level regression probes only."
-            echo "A passing result confirms the inspected code patterns are present; it does NOT establish live exploitability."
+            echo "This workflow runs the existing mocked F-02 items-tool unit test plus source-level probes. It does not start a Directus server, browser, MCP client, or tus HTTP session."
+            echo "A passing result confirms the mocked unit-test behavior and inspected code patterns; it does NOT establish live exploitability."
             echo ""
             echo "Required next-stage runtime evidence:"
             echo "- F-01: browser test against a running Directus instance showing a harmless controlled DOM execution marker."
