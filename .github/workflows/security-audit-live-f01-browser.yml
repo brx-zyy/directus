@@ -8,6 +8,7 @@ on:
       - ".github/workflows/security-audit-live-f01-browser.yml"
       - "app/src/interfaces/input-block-editor/plugins.ts"
       - "app/security-audit-attaches.html"
+      - "app/security-audit.vite.config.js"
       - "tests/security-audit/live-f01-browser.mjs"
   workflow_dispatch:
 
@@ -57,7 +58,7 @@ jobs:
 
       - name: Start Vite test host
         run: |
-          pnpm --filter @directus/app dev --host 127.0.0.1 --port 5173 > /tmp/directus-vite.log 2>&1 &
+          pnpm exec vite --config app/security-audit.vite.config.js --host 127.0.0.1 --port 5173 > /tmp/directus-vite.log 2>&1 &
           echo $! > /tmp/directus-vite.pid
           for i in $(seq 1 60); do
             if curl --silent --fail http://127.0.0.1:5173/security-audit-attaches.html >/dev/null; then
