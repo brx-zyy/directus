@@ -6,6 +6,7 @@ on:
       - security-audit/f03-row-permission-runtime
     paths:
       - "tests/security-audit/f03-row-permission-runtime.mjs"
+      - "api/scripts/f03-start.mjs"
       - ".github/workflows/security-audit-f03-row-permission.yml"
   workflow_dispatch:
 
