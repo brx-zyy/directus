@@ -8,6 +8,7 @@ on:
       - ".github/workflows/security-audit-live-f02-f03.yml"
       - "tests/security-audit/live-f02-f03.mjs"
       - "tests/security-audit/deep-f02-f03.mjs"
+      - "tests/security-audit/public-file-policy.mjs"
       - "api/src/ai/mcp/server.ts"
       - "api/src/ai/tools/items/index.ts"
       - "api/src/services/tus/data-store.ts"
