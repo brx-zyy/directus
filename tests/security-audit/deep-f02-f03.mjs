@@ -157,9 +157,8 @@ assert.equal(updateOnlyRow.probe_value, 'update-only-before');
 console.log(`F-02 NEGATIVE CONTROL: update-only role did not update via unfiltered MCP without read permission; response=${JSON.stringify(updateOnlyMcp.body).slice(0,700)}`);
 
 // F-03: create a real victim file and a resumable replacement upload as admin.
-// Then grant the Public policy collection-level read/update permissions whose
-// item filters explicitly exclude every file. Anonymous HEAD/PATCH should fail
-// if TUS enforces the same item-level permission boundary as REST.
+// Grant the Public policy collection-wide read/update permissions, then compare
+// anonymous TUS replacement with ordinary multipart REST replacement.
 const form = new FormData();
 form.append('file', new Blob(['ORIGINAL'], { type: 'text/plain' }), 'victim.txt');
 const victimCreate = await fetch(new URL('/files', base), { method: 'POST', headers: { authorization: adminAuth.authorization }, body: form });
@@ -173,7 +172,7 @@ assert.ok(victimId, 'Victim file id missing');
 const policy = await request('/policies', {
   method: 'POST',
   headers: adminAuth,
-  body: JSON.stringify({ name: 'F03 Deny-All Public File Policy', icon: 'public', admin_access: false, app_access: false }),
+  body: JSON.stringify({ name: 'F03 Public File Policy', icon: 'public', admin_access: false, app_access: false }),
 });
 assert.ok([200, 201].includes(policy.response.status), policy.text);
 const policyId = policy.body.data.id;
@@ -245,7 +244,7 @@ assert.ok(location, 'Replacement TUS Location missing');
 const uploadUrl = new URL(location, base);
 
 const anonymousHead = await fetch(uploadUrl, { method: 'HEAD', headers: { 'Tus-Resumable': '1.0.0' } });
-assert.equal(anonymousHead.status, 200, `Expected row-filtered anonymous HEAD to be denied, got ${anonymousHead.status}`);
+assert.equal(anonymousHead.status, 200, `Expected anonymous HEAD to be allowed by the Public read permission, got ${anonymousHead.status}`);
 
 const anonymousPatch = await fetch(uploadUrl, {
   method: 'PATCH',
@@ -256,13 +255,13 @@ const anonymousPatch = await fetch(uploadUrl, {
   },
   body: Buffer.from('ANONPWN!'),
 });
-assert.equal(anonymousPatch.status, 204, `Expected row-filtered anonymous PATCH to be denied, got ${anonymousPatch.status}: ${await anonymousPatch.text()}`);
+assert.equal(anonymousPatch.status, 204, `Expected anonymous PATCH to be allowed by the Public update permission, got ${anonymousPatch.status}: ${await anonymousPatch.text()}`);
 assert.equal(anonymousPatch.headers.get('upload-offset'), '8');
 
 const asset = await fetch(new URL(`/assets/${victimId}?download`, base), { headers: adminAuth });
 const assetBytes = Buffer.from(await asset.arrayBuffer()).toString();
 assert.equal(asset.status, 200, `Victim asset fetch failed: ${asset.status} ${assetBytes}`);
 assert.equal(assetBytes, 'ANONPWN!', `Victim asset was not overwritten; got ${JSON.stringify(assetBytes)}`);
-console.log('F-03 LIVE-POSITIVE: anonymous PATCH completed a victim-file TUS replacement despite Public read/update row filters excluding the victim.');
+console.log('F-03 CONTROL: anonymous TUS replacement succeeded under collection-wide Public read/update permissions.');
 console.log(`F-03 IMPACT PROOF: victim file ${victimId} changed from ORIGINAL to ${assetBytes}.`);
 console.log('Deep F-02/F-03 probes completed against disposable PostgreSQL and local storage.');
