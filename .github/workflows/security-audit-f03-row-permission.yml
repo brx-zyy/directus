@@ -67,7 +67,7 @@ jobs:
         run: pnpm --filter @directus/api cli bootstrap
       - name: Start Directus
         run: |
-          pnpm --filter @directus/api cli start > /tmp/directus-f03.log 2>&1 &
+          node api/scripts/f03-start.mjs > /tmp/directus-f03.log 2>&1 &
           echo $! > /tmp/directus-f03.pid
           for i in $(seq 1 90); do
             if curl --silent --fail http://127.0.0.1:8055/server/ping >/dev/null; then
