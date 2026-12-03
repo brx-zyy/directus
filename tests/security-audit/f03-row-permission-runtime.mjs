@@ -36,7 +36,7 @@ assert.ok([200, 201].includes(created.status), `File create failed: ${created.st
 const victimId = createdBody?.data?.id;
 assert.ok(victimId, 'Missing victim file id');
 
-// Public can update files only when the row id equals a deliberately impossible value.
+// Public update is restricted to a valid UUID that does not match the victim file.
 const policy = await request('/policies', {
   method: 'POST',
   headers: adminAuth,
@@ -57,7 +57,7 @@ const permission = await request('/permissions', {
     policy: policyId,
     collection: 'directus_files',
     action: 'update',
-    permissions: { id: { _eq: 'f03-no-such-file-id' } },
+    permissions: { id: { _eq: '00000000-0000-4000-8000-000000000000' } },
     validation: null,
     presets: null,
     fields: ['*'],
@@ -72,7 +72,7 @@ const ordinary = await request(`/files/${victimId}`, {
   headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ title: 'should-not-update' }),
 });
-assert.ok(!ordinary.response.ok, `Expected row-filtered REST update to be denied, got ${ordinary.response.status}: ${ordinary.text}`);
+assert.ok([403, 404].includes(ordinary.response.status), `Expected a clean authorization denial (403/404), got ${ordinary.response.status}: ${ordinary.text}`);
 console.log(`F03 NEGATIVE CONTROL: ordinary PATCH /files/${victimId} denied with HTTP ${ordinary.response.status}.`);
 
 // Create the resumable replacement as admin, then give the upload URL to an anonymous client.
