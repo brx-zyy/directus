@@ -50,6 +50,50 @@ try {
     console.log('F-01 VERDICT: no popup execution observed; DOM injection only, XSS unconfirmed.');
   }
 
+  // Differential control: javascript: should execute in a same-context
+  // navigation. This distinguishes browser target=_blank behavior from a
+  // broken marker or a malformed payload.
+  await page.evaluate(() => {
+    const link = document.createElement('a');
+    link.id = 'f01-self-control';
+    link.href = 'javascript:void(window.__xssSelfControl=1)';
+    link.target = '_self';
+    link.textContent = 'same-context control';
+    document.body.appendChild(link);
+  });
+  await page.locator('#f01-self-control').click();
+  await page.waitForTimeout(150);
+  const selfControl = await page.evaluate(() => ({
+    marker: window.__xssSelfControl ?? null,
+    href: location.href,
+  }));
+  console.log(`F-01 SAME-CONTEXT JAVASCRIPT CONTROL: ${JSON.stringify(selfControl)}`);
+
+  // Second control: a fresh _blank javascript: anchor should behave like the
+  // production anchor. Observe its popup execution context independently.
+  let blankControl = null;
+  try {
+    const popupPromise = page.waitForEvent('popup', { timeout: 3000 });
+    await page.evaluate(() => {
+      const link = document.createElement('a');
+      link.id = 'f01-blank-control';
+      link.href = 'javascript:void(window.__xssBlankControl=1)';
+      link.target = '_blank';
+      document.body.appendChild(link);
+    });
+    await page.locator('#f01-blank-control').click();
+    const controlPopup = await popupPromise;
+    await controlPopup.waitForTimeout(250);
+    blankControl = await controlPopup.evaluate(() => ({
+      href: location.href,
+      marker: window.__xssBlankControl ?? null,
+    }));
+    await controlPopup.close();
+  } catch (error) {
+    blankControl = { error: error.message };
+  }
+  console.log(`F-01 BLANK-TARGET JAVASCRIPT CONTROL: ${JSON.stringify(blankControl)}`);
+
   const safe = await page.evaluate(() => {
     const link = document.createElement('a');
     link.href = 'https://example.invalid/file.txt?download';
