@@ -58,7 +58,7 @@ jobs:
 
       - name: Start Vite test host
         run: |
-          pnpm exec vite --config app/security-audit.vite.config.js --host 127.0.0.1 --port 5173 > /tmp/directus-vite.log 2>&1 &
+          pnpm --filter @directus/app exec vite --config security-audit.vite.config.js --host 127.0.0.1 --port 5173 > /tmp/directus-vite.log 2>&1 &
           echo $! > /tmp/directus-vite.pid
           for i in $(seq 1 60); do
             if curl --silent --fail http://127.0.0.1:5173/security-audit-attaches.html >/dev/null; then
