@@ -4,10 +4,15 @@ import { chromium } from '/tmp/directus-playwright/node_modules/playwright/index
 const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_BIN || undefined });
 try {
   const page = await browser.newPage();
-  await page.goto('http://127.0.0.1:5173/security-audit-attaches.html');
-  await page.waitForFunction(() => window.__attachesReady === true, { timeout: 30000 });
+  page.on('pageerror', (error) => console.error(`BROWSER PAGE ERROR: ${error.stack || error.message}`));
+  page.on('console', (message) => {
+    if (message.type() === 'error') console.error(`BROWSER CONSOLE ERROR: ${message.text()}`);
+  });
+
+  await page.goto('http://127.0.0.1:5173/security-audit-attaches.html', { waitUntil: 'networkidle' });
 
   const anchor = page.locator('a.cdx-attaches__download-button');
+  await anchor.waitFor({ state: 'attached', timeout: 30000 });
   await anchor.waitFor({ state: 'visible', timeout: 15000 });
   const href = await anchor.getAttribute('href');
 
