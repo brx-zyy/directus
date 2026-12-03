@@ -40,11 +40,20 @@ jobs:
       - name: Build workspace packages
         run: pnpm build
 
-      - name: Install isolated Playwright browser tooling
+      - name: Install isolated Playwright tooling
         run: |
           mkdir -p /tmp/directus-playwright
           pnpm add --dir /tmp/directus-playwright playwright@1.56.1
-          pnpm --dir /tmp/directus-playwright exec playwright install chromium
+
+      - name: Use runner-provided Chrome
+        run: |
+          CHROME_BIN="$(command -v google-chrome-stable || command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -z "$CHROME_BIN" ]; then
+            echo "No runner-provided Chrome/Chromium executable found"
+            exit 1
+          fi
+          echo "CHROME_BIN=$CHROME_BIN" >> "$GITHUB_ENV"
+          "$CHROME_BIN" --version
 
       - name: Start Vite test host
         run: |
