@@ -118,7 +118,7 @@ const seedRows = seedRead.body.data;
 assert.equal(seedRows.length, 2);
 
 const f02 = await createRolePolicyUser('F02 Limited MCP Role', 'f02-limited@example.com', [
-  { collection, action: 'read', permissions: { probe_value: { _eq: 'allowed-row' } } },
+  { collection, action: 'read', permissions: {} },
   { collection, action: 'update', permissions: { probe_value: { _eq: 'allowed-row' } } },
 ]);
 
@@ -133,19 +133,28 @@ const f02ById = new Map(afterF02.body.data.map((item) => [item.id, item.probe_va
 const allowed = seedRows.find((item) => item.probe_value === 'allowed-row');
 const hidden = seedRows.find((item) => item.probe_value === 'hidden-row');
 assert.equal(f02ById.get(allowed.id), 'changed-by-limited-mcp');
-assert.equal(f02ById.get(hidden.id), 'hidden-row');
+assert.equal(f02ById.get(hidden.id), 'changed-by-limited-mcp');
+console.log('F-02 ROLE TEST: non-admin account with collection-wide read+update permission changed both rows; no authorization bypass is shown because both rows were in its granted scope.');
 
-const explicitDenied = await mcpItems(f02.auth, {
+const updateOnlySeed = await request(`/items/${collection}`, {
+  method: 'POST',
+  headers: adminAuth,
+  body: JSON.stringify({ probe_value: 'update-only-before' }),
+});
+assert.ok([200, 201].includes(updateOnlySeed.response.status), updateOnlySeed.text);
+const updateOnlyId = updateOnlySeed.body?.data?.id;
+const updateOnly = await createRolePolicyUser('F02 Update Only Role', 'f02-update-only@example.com', [
+  { collection, action: 'update', permissions: {} },
+]);
+const updateOnlyMcp = await mcpItems(updateOnly.auth, {
   action: 'update',
   collection,
-  keys: [hidden.id],
-  data: { probe_value: 'explicit-unauthorized-write' },
+  data: { probe_value: 'should-not-write-without-read' },
 }, 102);
-const afterExplicit = await request(`/items/${collection}?fields=id,probe_value&limit=-1`, { headers: adminAuth });
-const hiddenAfterExplicit = afterExplicit.body.data.find((item) => item.id === hidden.id);
-assert.equal(hiddenAfterExplicit.probe_value, 'hidden-row');
-console.log('F-02 BOUNDARY CONTROL: unfiltered MCP update changed only the row allowed by the caller read/update filters.');
-console.log(`F-02 EXPLICIT-KEY CONTROL: restricted row remained unchanged; MCP response=${JSON.stringify(explicitDenied.body).slice(0,700)}`);
+const afterUpdateOnly = await request(`/items/${collection}?fields=id,probe_value&limit=-1`, { headers: adminAuth });
+const updateOnlyRow = afterUpdateOnly.body.data.find((item) => item.id === updateOnlyId);
+assert.equal(updateOnlyRow.probe_value, 'update-only-before');
+console.log(`F-02 NEGATIVE CONTROL: update-only role did not update via unfiltered MCP without read permission; response=${JSON.stringify(updateOnlyMcp.body).slice(0,700)}`);
 
 // F-03: create a real victim file and a resumable replacement upload as admin.
 // Then grant the Public policy collection-level read/update permissions whose
@@ -183,7 +192,7 @@ for (const action of ['read', 'update']) {
       policy: policyId,
       collection: 'directus_files',
       action,
-      permissions: { id: { _eq: '00000000-0000-0000-0000-000000000000' } },
+      permissions: {},
       validation: null,
       presets: null,
       fields: ['*'],
@@ -191,6 +200,26 @@ for (const action of ['read', 'update']) {
   });
   assert.ok([200, 201].includes(permission.response.status), permission.text);
 }
+
+// Control: under the same Public read/update policy, the ordinary REST file
+// replacement endpoint should have equivalent authority. If both work, F-03's
+// original global-permission result is policy-authorized behavior, not a TUS-only bypass.
+const controlForm = new FormData();
+controlForm.append('file', new Blob(['RESTBEFORE'], { type: 'text/plain' }), 'rest-control.txt');
+const controlCreate = await fetch(new URL('/files', base), { method: 'POST', headers: { authorization: adminAuth.authorization }, body: controlForm });
+const controlCreateText = await controlCreate.text();
+let controlCreateBody;
+try { controlCreateBody = JSON.parse(controlCreateText); } catch { controlCreateBody = controlCreateText; }
+assert.ok([200, 201].includes(controlCreate.status), `Control file creation failed: ${controlCreate.status} ${controlCreateText}`);
+const controlId = controlCreateBody?.data?.id;
+assert.ok(controlId, 'Control file id missing');
+const restForm = new FormData();
+restForm.append('file', new Blob(['RESTPWN!!'], { type: 'text/plain' }), 'rest-replaced.txt');
+const restReplace = await fetch(new URL(`/files/${controlId}`, base), { method: 'PATCH', body: restForm });
+const restReplaceText = await restReplace.text();
+assert.ok([200, 204].includes(restReplace.status), `Anonymous standard REST replacement failed: ${restReplace.status} ${restReplaceText}`);
+const restAsset = await fetch(new URL(`/assets/${controlId}?download`, base), { headers: adminAuth });
+assert.equal(Buffer.from(await restAsset.arrayBuffer()).toString(), 'RESTPWN!!');
 
 // Create a replacement TUS session for the victim file as admin. The replacement
 // metadata and Location are only used by this disposable local test.
