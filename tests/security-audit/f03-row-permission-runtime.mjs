@@ -68,7 +68,8 @@ assert.ok([200, 201].includes(permission.response.status), permission.text);
 // Control: ordinary REST item update is denied for this exact victim row.
 const ordinary = await request(`/files/${victimId}`, {
   method: 'PATCH',
-  headers: adminAuth,
+  // Exercise the public policy, not the admin account (which bypasses row rules).
+  headers: { 'content-type': 'application/json' },
   body: JSON.stringify({ title: 'should-not-update' }),
 });
 assert.ok(!ordinary.response.ok, `Expected row-filtered REST update to be denied, got ${ordinary.response.status}: ${ordinary.text}`);
