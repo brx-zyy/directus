@@ -119,7 +119,7 @@ assert.equal(seedRows.length, 2);
 
 const f02 = await createRolePolicyUser('F02 Limited MCP Role', 'f02-limited@example.com', [
   { collection, action: 'read', permissions: {} },
-  { collection, action: 'update', permissions: { probe_value: { _eq: 'allowed-row' } } },
+  { collection, action: 'update', permissions: {} },
 ]);
 
 const limitedMcp = await mcpItems(f02.auth, {
