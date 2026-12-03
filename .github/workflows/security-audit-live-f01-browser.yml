@@ -44,7 +44,7 @@ jobs:
         run: |
           mkdir -p /tmp/directus-playwright
           pnpm add --dir /tmp/directus-playwright playwright@1.56.1
-          pnpm --dir /tmp/directus-playwright exec playwright install --with-deps chromium
+          pnpm --dir /tmp/directus-playwright exec playwright install chromium
 
       - name: Start Vite test host
         run: |
