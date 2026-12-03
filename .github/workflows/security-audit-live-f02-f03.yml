@@ -84,7 +84,7 @@ jobs:
           pnpm --filter @directus/api cli start > /tmp/directus-live.log 2>&1 &
           echo $! > /tmp/directus-live.pid
           for i in $(seq 1 90); do
-            if curl --silent --fail http://127.0.0.1:8055/server/health >/dev/null; then
+            if curl --silent --fail http://127.0.0.1:8055/server/ping >/dev/null; then
               echo "Directus is responding"
               exit 0
             fi
