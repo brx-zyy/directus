@@ -1,10 +1,16 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
-
-const appRoot = fileURLToPath(new URL('.', import.meta.url));
+import yaml from '@rollup/plugin-yaml';
 
 export default defineConfig({
-  root: appRoot,
+  root: fileURLToPath(new URL('.', import.meta.url)),
+  plugins: [
+    yaml({
+      transform(data) {
+        return data === null ? {} : undefined;
+      },
+    }),
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
