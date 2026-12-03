@@ -25,72 +25,73 @@ try {
   assert.ok(details.hrefAttribute?.startsWith('javascript:'), `Expected unsafe javascript: href, got ${details.hrefAttribute}`);
   console.log(`F-01 LIVE DOM-POSITIVE: actual AttachesTool rendered href: ${details.hrefAttribute}`);
 
-  // The production anchor targets _blank, so observe the popup and inspect
-  // its own execution context rather than the opener's window.
-  let popup = null;
+  // Observe the popup created by the actual production anchor. Keep popup
+  // observation isolated so a browser-specific no-popup result never aborts
+  // the differential controls below.
+  let actualPopup = null;
   try {
-    const popupPromise = page.waitForEvent('popup', { timeout: 3000 });
+    const popupPromise = page.waitForEvent('popup', { timeout: 4000 });
     await anchor.click();
-    popup = await popupPromise;
-    await popup.waitForLoadState('domcontentloaded', { timeout: 3000 }).catch(() => {});
-    await popup.waitForTimeout(500);
-    const popupResult = await popup.evaluate(() => ({
+    actualPopup = await popupPromise;
+    await actualPopup.waitForTimeout(500);
+    const result = await actualPopup.evaluate(() => ({
       href: location.href,
       marker: window.__xssMarker ?? null,
       openerMarker: window.opener?.__xssMarker ?? null,
     }));
-    console.log(`F-01 POPUP CLICK RESULT: ${JSON.stringify(popupResult)}`);
-    if (popupResult.marker === 1 || popupResult.openerMarker === 1) {
-      console.log('F-01 VERDICT: executable through the unmodified rendered attachment link.');
-    } else {
-      console.log('F-01 VERDICT: popup opened but marker execution was not observed.');
-    }
+    console.log(`F-01 ACTUAL ATTACHMENT POPUP: ${JSON.stringify(result)}`);
+    console.log(result.marker === 1 || result.openerMarker === 1
+      ? 'F-01 ACTUAL LINK VERDICT: marker executed.'
+      : 'F-01 ACTUAL LINK VERDICT: popup opened; marker execution not observed.');
   } catch (error) {
-    console.log(`F-01 POPUP OBSERVATION: ${error.message}`);
-    console.log('F-01 VERDICT: no popup execution observed; DOM injection only, XSS unconfirmed.');
+    console.log(`F-01 ACTUAL ATTACHMENT POPUP OBSERVATION: ${error.message}`);
+    console.log('F-01 ACTUAL LINK VERDICT: no executable result observed.');
   }
 
-  // Differential control: javascript: should execute in a same-context
-  // navigation. This distinguishes browser target=_blank behavior from a
-  // broken marker or a malformed payload.
+  // Same-context positive control: proves the payload syntax and marker work.
   await page.evaluate(() => {
     const link = document.createElement('a');
     link.id = 'f01-self-control';
     link.href = 'javascript:void(window.__xssSelfControl=1)';
     link.target = '_self';
     link.textContent = 'same-context control';
+    link.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99999;padding:12px;background:white;color:black';
     document.body.appendChild(link);
   });
   await page.locator('#f01-self-control').click();
-  await page.waitForTimeout(150);
+  await page.waitForTimeout(100);
   const selfControl = await page.evaluate(() => ({
     marker: window.__xssSelfControl ?? null,
     href: location.href,
   }));
   console.log(`F-01 SAME-CONTEXT JAVASCRIPT CONTROL: ${JSON.stringify(selfControl)}`);
+  assert.equal(selfControl.marker, 1, 'Same-context javascript: control did not execute');
 
-  // Second control: a fresh _blank javascript: anchor should behave like the
-  // production anchor. Observe its popup execution context independently.
+  // A visible _blank control avoids the previous zero-size-anchor ambiguity.
+  // The timeout is caught and reported, never allowed to fail the whole job.
   let blankControl = null;
   try {
-    const popupPromise = page.waitForEvent('popup', { timeout: 3000 });
     await page.evaluate(() => {
       const link = document.createElement('a');
       link.id = 'f01-blank-control';
-      link.href = 'javascript:void(window.__xssBlankControl=1)';
+      link.href = 'javascript:window.__xssBlankControl=1';
       link.target = '_blank';
+      link.textContent = 'blank-target control';
+      link.style.cssText = 'position:fixed;left:8px;top:56px;z-index:99999;padding:12px;background:white;color:black';
       document.body.appendChild(link);
     });
+    const popupPromise = page.waitForEvent('popup', { timeout: 4000 });
     await page.locator('#f01-blank-control').click();
     const controlPopup = await popupPromise;
-    await controlPopup.waitForTimeout(250);
+    await controlPopup.waitForTimeout(500);
     blankControl = await controlPopup.evaluate(() => ({
       href: location.href,
       marker: window.__xssBlankControl ?? null,
+      openerMarker: window.opener?.__xssBlankControl ?? null,
     }));
     await controlPopup.close();
   } catch (error) {
-    blankControl = { error: error.message };
+    blankControl = { popupObserved: false, error: error.message };
   }
   console.log(`F-01 BLANK-TARGET JAVASCRIPT CONTROL: ${JSON.stringify(blankControl)}`);
 
